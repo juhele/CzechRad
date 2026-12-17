@@ -3,7 +3,7 @@
 Použití aplikace CzechRad Simple Viewer není v rozporu s podmínkami zápůjčky přístrojů CzechRad od SÚRO v.v.i, protože soubory nejsou sdíleny online, k jejich zobrazení dochází pouze lokálně na počítači uživatele.
 CzechRad Simple Viewer
 
-czechrad_simple_viewer.zip, 18.3 KiB
+**Download:** [czechrad_simple_viewer.zip, 18.3 KiB](https://github.com/juhele/CzechRad/blob/main/Simple_Viewer/czechrad_simple_viewer.zip)
 
 **Česky**: CzechRad Simple Viewer je lehká přenosná webová aplikace bez nutnosti instalace, určená pro rychlé lokální prohlížení záznamů radiačních měření (*.LOG) z přístrojů CzechRad a Safecast bGeigie na Windows i Linuxu.
 
