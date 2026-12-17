@@ -1,4 +1,4 @@
-#CzechRad Simple Viewer#
+# CzechRad Simple Viewer #
 
 Použití aplikace CzechRad Simple Viewer není v rozporu s podmínkami zápůjčky přístrojů CzechRad od SÚRO v.v.i, protože soubory nejsou sdíleny online, k jejich zobrazení dochází pouze lokálně na počítači uživatele.
 CzechRad Simple Viewer
