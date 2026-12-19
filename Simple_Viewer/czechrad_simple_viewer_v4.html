@@ -1,0 +1,1446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="origin" />
+  <title>CzechRad Simple Viewer</title>
+
+  <!-- Tailwind CSS for responsive layout & clean scientific UI -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Leaflet CSS & JS for interactive OpenStreetMap / OpenTopoMap visualization -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+  <!-- Chart.js for interactive dose rate time-series graph -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+
+  <style>
+    * {
+      font-family: Arial, Helvetica, sans-serif !important;
+    }
+    body {
+      font-family: Arial, Helvetica, sans-serif;
+    }
+    .font-mono-num {
+      font-family: Arial, Helvetica, sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+    /* Custom scrollbar for sidebar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    /* Leaflet tooltip polish */
+    .czechrad-tooltip {
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 8px;
+      color: #f8fafc;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.35);
+      padding: 8px 10px;
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .czechrad-tooltip::before {
+      border-top-color: rgba(15, 23, 42, 0.95) !important;
+    }
+    /* Dropzone active state */
+    .dropzone-active {
+      border-color: #2563eb !important;
+      background-color: #eff6ff !important;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 h-screen w-screen overflow-hidden flex flex-col">
+
+  <!-- Top Header Bar -->
+  <header class="bg-slate-900 text-white px-4 py-2.5 flex items-center justify-between border-b border-slate-800 shrink-0 z-20">
+    <div class="flex items-center gap-3">
+      <!-- Radiation Symbol Badge -->
+      <div class="w-8 h-8 rounded-lg bg-amber-400 text-slate-950 flex items-center justify-center shadow-sm shrink-0" title="CzechRad / Safecast">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-2.46-1.42L6.04 2.52A9.96 9.96 0 0 0 2 10h6.92c.13-.54.35-1.02.62-1.42zm4.92 0c.27.4.49.88.62 1.42H22a9.96 9.96 0 0 0-4.04-7.48l-3.5 6.06zM12 15.08c-.54 0-1.05-.13-1.5-.36l-3.5 6.06A9.93 9.93 0 0 0 12 22c1.82 0 3.53-.49 5-1.34l-3.5-6.06c-.45.23-.96.48-1.5.48z"/>
+        </svg>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="font-bold text-base sm:text-lg tracking-tight leading-none" data-i18n="appTitle">CzechRad Simple Viewer</h1>
+          <span class="hidden sm:inline-block text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">Safecast / CzechRad *.LOG</span>
+        </div>
+        <p class="text-[11px] text-slate-400 hidden md:block mt-0.5" data-i18n="appSubtitle">Portable radiation log visualizer (OSM / OpenTopoMap)</p>
+      </div>
+    </div>
+
+    <!-- Right Header Actions: Active File Badge + Info Modal Button + Language Switcher -->
+    <div class="flex items-center gap-2 sm:gap-3">
+      <div id="loadedFilesBadge" class="hidden md:flex items-center gap-1.5 text-xs bg-slate-800 text-slate-200 px-2.5 py-1 rounded-md border border-slate-700 max-w-xs truncate">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+        <span id="loadedFilesText" class="truncate">No file loaded</span>
+      </div>
+
+      <!-- Info / About Popup Button -->
+      <button id="openAboutBtn" type="button" class="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white px-2.5 py-1 rounded-lg border border-slate-700 text-xs sm:text-sm font-medium transition cursor-pointer" title="About & CzechRad Wiki">
+        <svg class="w-4 h-4 text-amber-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <span class="hidden sm:inline" data-i18n="aboutBtn">About</span>
+      </button>
+
+      <!-- Language Selector -->
+      <div class="flex items-center gap-1.5 bg-slate-800 px-2.5 py-1 rounded-lg border border-slate-700">
+        <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9.004 9.004 0 008.716-6.747M12 21a9.004 9.004 0 01-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 017.843 4.582M12 3a8.997 8.997 0 00-7.843 4.582m15.686 0A11.953 11.953 0 0112 10.5c-2.998 0-5.74-1.1-7.843-2.918m15.686 0A8.959 8.959 0 0121 12c0 .778-.099 1.533-.284 2.253m0 0A17.919 17.919 0 0112 16.5c-3.162 0-6.133-.815-8.716-2.247m0 0A9.015 9.015 0 013 12c0-1.605.42-3.113 1.157-4.418"/>
+        </svg>
+        <label for="langSelect" class="sr-only" data-i18n="languageLabel">Language</label>
+        <select id="langSelect" class="bg-transparent text-xs sm:text-sm font-medium text-white focus:outline-none cursor-pointer">
+          <option value="en" class="bg-slate-900 text-white">English (EN)</option>
+          <option value="cs" class="bg-slate-900 text-white">Čeština (CS)</option>
+          <option value="pl" class="bg-slate-900 text-white">Polski (PL)</option>
+          <option value="uk" class="bg-slate-900 text-white">Українська (UK)</option>
+          <!-- To add a new language: add an <option value="de">Deutsch (DE)</option> here and add "de" to TRANSLATIONS in <script> -->
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace: Left/Center (Map + Bottom Chart) & Right Sidebar -->
+  <div class="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
+
+    <!-- Left / Center Column: Map + Chart -->
+    <main class="flex-1 flex flex-col min-w-0 min-h-0 relative">
+
+      <!-- Map Container (Majority of viewport) -->
+      <div class="flex-1 relative min-h-[260px] w-full bg-slate-200">
+        <div id="map" class="w-full h-full z-0"></div>
+
+        <!-- Empty State Overlay on Map when no data is loaded -->
+        <div id="emptyMapOverlay" class="absolute inset-0 z-[500] pointer-events-none flex items-center justify-center p-4">
+          <div class="bg-white/95 backdrop-blur-md border border-slate-200 shadow-xl rounded-2xl p-6 max-w-md text-center pointer-events-auto">
+            <div class="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto mb-3">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+            </div>
+            <h2 class="text-base font-bold text-slate-900 mb-1" data-i18n="emptyTitle">No measurement data loaded</h2>
+            <p class="text-xs text-slate-600 mb-4 leading-relaxed" data-i18n="emptyDesc">
+              Load one or more CzechRad or Safecast (*.LOG) files using the panel on the right, or test immediately with built-in sample data.
+            </p>
+            <div class="flex flex-wrap items-center justify-center gap-2">
+              <button id="overlayBrowseBtn" class="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition cursor-pointer" data-i18n="selectFileBtn">
+                Select *.LOG file(s)
+              </button>
+              <button id="overlaySampleBtn" class="px-3.5 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold border border-slate-300 transition cursor-pointer" data-i18n="loadSampleBtn">
+                Load sample data
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Floating RMN Loader / CzechRad Dose Rate Color Legend (Bottom-Left of Map) -->
+        <div id="mapLegend" class="absolute bottom-3 left-3 z-[450] bg-white/95 backdrop-blur-sm border border-slate-200/90 rounded-xl shadow-md px-3 py-2 text-[11px] max-w-[225px]">
+          <div class="font-bold text-slate-800 mb-1.5 flex items-center justify-between gap-2">
+            <span data-i18n="legendTitle">Dose rate (μSv/h)</span>
+            <span class="text-[10px] font-normal text-slate-500">RMN / CzechRad</span>
+          </div>
+          <div id="legendItems" class="grid grid-cols-1 gap-1 font-mono-num text-[11px] text-slate-700">
+            <!-- Populated dynamically from RMN_COLOR_SCALE -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Time-Series Chart Panel -->
+      <section class="h-48 sm:h-56 bg-white border-t border-slate-200 flex flex-col shrink-0 z-10">
+        <div class="px-4 py-1.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-blue-600"></span>
+            <h3 class="text-xs font-bold text-slate-800" data-i18n="chartTitle">Dose rate time series (μSv/h)</h3>
+            <span id="chartPointCount" class="text-[11px] text-slate-500 font-mono-num"></span>
+          </div>
+          <span class="text-[11px] text-slate-500 hidden sm:inline" data-i18n="chartHint">Hover to highlight on map • Click point to zoom</span>
+        </div>
+        <div class="flex-1 relative px-3 py-2 min-h-0">
+          <canvas id="doseChart"></canvas>
+        </div>
+      </section>
+    </main>
+
+    <!-- Right Control Sidebar -->
+    <aside class="w-full lg:w-[340px] xl:w-[360px] bg-white border-t lg:border-t-0 lg:border-l border-slate-200 flex flex-col shrink-0 max-h-[45vh] lg:max-h-none overflow-y-auto z-10">
+      <div class="p-4 space-y-4">
+
+        <!-- Section 1: Load *.LOG File(s) -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500" data-i18n="loadSectionTitle">Load Data</h2>
+            <button id="loadSampleBtn" class="text-xs font-semibold text-blue-600 hover:text-blue-700 hover:underline cursor-pointer" data-i18n="loadSampleBtn">
+              Load sample data
+            </button>
+          </div>
+
+          <!-- Drag & Drop Zone -->
+          <div id="dropZone" class="border-2 border-dashed border-slate-300 hover:border-blue-400 rounded-xl p-4 text-center transition cursor-pointer bg-slate-50/60">
+            <input type="file" id="fileInput" accept=".log,.LOG,.txt,.csv" multiple class="hidden" />
+            <svg class="w-7 h-7 text-slate-400 mx-auto mb-1.5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+            </svg>
+            <p class="text-xs font-bold text-slate-700" data-i18n="dropTitle">Drop *.LOG file(s) here or click to browse</p>
+            <p class="text-[11px] text-slate-500 mt-0.5" data-i18n="dropSubtitle">Supports CzechRad ($CZRA1) & Safecast ($BNRDD)</p>
+          </div>
+
+          <!-- Status / Error Toast inside sidebar -->
+          <div id="statusMessage" class="hidden text-xs rounded-lg px-3 py-2 border"></div>
+        </div>
+
+        <!-- Section 2: Measurement Summary -->
+        <div class="bg-slate-50 rounded-xl border border-slate-200/90 p-3.5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500" data-i18n="statsTitle">Measurement Summary</h2>
+            <span id="deviceBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-200 text-slate-700">—</span>
+          </div>
+
+          <!-- Key Metrics Grid -->
+          <div class="grid grid-cols-3 gap-2">
+            <div class="bg-white p-2.5 rounded-lg border border-slate-200/80">
+              <div class="text-[10px] font-bold text-slate-500 uppercase" data-i18n="statMin">Min</div>
+              <div id="statMin" class="text-sm font-bold text-slate-800 font-mono-num mt-0.5">—</div>
+              <div class="text-[10px] text-slate-400">μSv/h</div>
+            </div>
+            <div class="bg-white p-2.5 rounded-lg border border-slate-200/80">
+              <div class="text-[10px] font-bold text-slate-500 uppercase" data-i18n="statAvg">Average</div>
+              <div id="statAvg" class="text-sm font-bold text-blue-600 font-mono-num mt-0.5">—</div>
+              <div class="text-[10px] text-slate-400">μSv/h</div>
+            </div>
+            <div class="bg-white p-2.5 rounded-lg border border-slate-200/80">
+              <div class="text-[10px] font-bold text-slate-500 uppercase" data-i18n="statMax">Max</div>
+              <div id="statMax" class="text-sm font-bold text-rose-600 font-mono-num mt-0.5">—</div>
+              <div class="text-[10px] text-slate-400">μSv/h</div>
+            </div>
+          </div>
+
+          <!-- Detailed Metadata Rows -->
+          <dl class="space-y-1.5 text-xs pt-1 border-t border-slate-200/70">
+            <div class="flex justify-between gap-2">
+              <dt class="text-slate-500" data-i18n="statPoints">Points displayed:</dt>
+              <dd id="statPoints" class="font-bold text-slate-800 font-mono-num">0</dd>
+            </div>
+            <div class="flex justify-between gap-2">
+              <dt class="text-slate-500" data-i18n="statAltitude">Altitude range:</dt>
+              <dd id="statAltitude" class="font-medium text-slate-800 font-mono-num">—</dd>
+            </div>
+            <div class="flex justify-between gap-2">
+              <dt class="text-slate-500" data-i18n="statStart">Start (UTC):</dt>
+              <dd id="statStart" class="font-medium text-slate-800 font-mono-num text-[11px]">—</dd>
+            </div>
+            <div class="flex justify-between gap-2">
+              <dt class="text-slate-500" data-i18n="statEnd">End (UTC):</dt>
+              <dd id="statEnd" class="font-medium text-slate-800 font-mono-num text-[11px]">—</dd>
+            </div>
+          </dl>
+        </div>
+
+        <!-- Section 3: Display & Filter Controls -->
+        <div class="bg-slate-50 rounded-xl border border-slate-200/90 p-3.5 space-y-3">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500" data-i18n="displayTitle">Map & Filter Options</h2>
+
+          <!-- Valid GPS Fix Only Toggle -->
+          <label class="flex items-center justify-between gap-2 cursor-pointer select-none">
+            <div>
+              <span class="text-xs font-bold text-slate-800 block" data-i18n="validGpsOnly">Valid GPS fix only ('A')</span>
+              <span class="text-[11px] text-slate-500 block" data-i18n="validGpsHint">Uncheck to include 'V' (void) points</span>
+            </div>
+            <input type="checkbox" id="validGpsCheckbox" class="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-slate-300 cursor-pointer" />
+          </label>
+
+          <!-- Point Radius Slider -->
+          <div class="space-y-1 pt-1 border-t border-slate-200/70">
+            <div class="flex justify-between text-xs">
+              <label for="radiusSlider" class="font-bold text-slate-700" data-i18n="pointSizeLabel">Point circle radius</label>
+              <span id="radiusValue" class="font-mono-num text-slate-600 font-bold">6 px</span>
+            </div>
+            <input type="range" id="radiusSlider" min="3" max="12" value="6" class="w-full accent-blue-600 cursor-pointer" />
+          </div>
+
+          <!-- Action Buttons: Fit Bounds / Export CSV / Clear -->
+          <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200/70">
+            <button id="fitBoundsBtn" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1.5" data-i18n="fitBoundsBtn">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+              </svg>
+              <span>Fit to data</span>
+            </button>
+            <button id="exportCsvBtn" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1.5" data-i18n="exportCsvBtn">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+              <span>Export CSV</span>
+            </button>
+          </div>
+
+          <button id="clearDataBtn" class="w-full px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold transition cursor-pointer" data-i18n="clearBtn">
+            Clear loaded data
+          </button>
+        </div>
+
+        <!-- Portable Usage & CzechRad Wiki Link Card -->
+        <div class="text-[11px] text-slate-600 bg-blue-50/70 border border-blue-200/80 rounded-xl p-3 leading-relaxed space-y-2">
+          <div>
+            <span class="font-bold text-blue-900 block mb-0.5" data-i18n="portableTitle">Portable Local App</span>
+            <span data-i18n="portableDesc">Save this single HTML file anywhere on Windows or Linux and open it directly in your browser. All log parsing runs locally on your machine.</span>
+          </div>
+          <div class="pt-1.5 border-t border-blue-200/70 flex items-center justify-between gap-2">
+            <a href="https://www.suro.cz/aplikace/czechrad-wiki/" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 font-bold text-blue-700 hover:text-blue-900 hover:underline">
+              <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+              </svg>
+              <span data-i18n="wikiLinkText">CzechRad Wiki (SÚRO)</span>
+            </a>
+            <button id="sidebarAboutLink" type="button" class="text-slate-600 hover:text-slate-900 underline cursor-pointer" data-i18n="aboutBtn">About</button>
+          </div>
+        </div>
+
+      </div>
+    </aside>
+  </div>
+
+  <!-- About / Info Modal Popup -->
+  <div id="aboutModal" class="hidden fixed inset-0 z-[1000] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="aboutModalTitle">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden">
+      <!-- Modal Header -->
+      <div class="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-7 h-7 rounded-lg bg-amber-400 text-slate-950 flex items-center justify-center shrink-0">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-2.46-1.42L6.04 2.52A9.96 9.96 0 0 0 2 10h6.92c.13-.54.35-1.02.62-1.42zm4.92 0c.27.4.49.88.62 1.42H22a9.96 9.96 0 0 0-4.04-7.48l-3.5 6.06zM12 15.08c-.54 0-1.05-.13-1.5-.36l-3.5 6.06A9.93 9.93 0 0 0 12 22c1.82 0 3.53-.49 5-1.34l-3.5-6.06c-.45.23-.96.48-1.5.48z"/>
+            </svg>
+          </div>
+          <h2 id="aboutModalTitle" class="font-bold text-base" data-i18n="aboutModalTitle">About CzechRad Simple Viewer</h2>
+        </div>
+        <button id="closeAboutBtn" type="button" class="text-slate-400 hover:text-white p-1 rounded-lg transition cursor-pointer" aria-label="Close">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="p-5 space-y-4 text-xs sm:text-sm text-slate-700 leading-relaxed">
+        <p data-i18n="aboutModalDesc">
+          CzechRad Simple Viewer is a lightweight, zero-install portable web application designed for quick local inspection of radiation measurement logs (*.LOG) recorded by CzechRad and Safecast bGeigie devices on Windows and Linux.
+        </p>
+
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2 text-xs">
+          <div>
+            <span class="font-bold text-slate-800" data-i18n="aboutFormatsTitle">Supported Formats & Conversion:</span>
+            <ul class="list-disc list-inside mt-1 space-y-1 text-slate-600">
+              <li><strong>CzechRad ($CZRA1):</strong> CPM × <code class="bg-slate-200 px-1 rounded">0.0030441400304414</code> → μSv/h</li>
+              <li><strong>Safecast ($BNRDD):</strong> CPM × <code class="bg-slate-200 px-1 rounded">0.0029940119760479</code> → μSv/h</li>
+              <li><span data-i18n="aboutColorScaleInfo">Color scale matches the official RMN Loader / CzechRad QGIS style.</span></li>
+            </ul>
+          </div>
+          <div class="pt-2 border-t border-slate-200 text-slate-600">
+            <strong class="text-slate-800" data-i18n="aboutAuthorLabel">Project & Documentation:</strong>
+            <span data-i18n="aboutAuthorText">CzechRad community & National Radiation Protection Institute (SÚRO, v.v.i.).</span>
+          </div>
+        </div>
+
+        <!-- Primary CTA Link to CzechRad Wiki -->
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-1">
+          <a href="https://www.suro.cz/aplikace/czechrad-wiki/" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm shadow-sm transition">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+            </svg>
+            <span data-i18n="openWikiBtn">Open CzechRad Wiki (suro.cz)</span>
+          </a>
+
+          <button id="closeAboutFooterBtn" type="button" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs sm:text-sm border border-slate-300 transition cursor-pointer" data-i18n="closeBtn">
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 1. INTERNATIONALIZATION (i18n) DICTIONARY
+     * ============================================================================
+     * Default language: 'en' (English).
+     * Supported out of the box: 'en' (English), 'cs' (Čeština), 'pl' (Polski), 'uk' (Українська).
+     *
+     * HOW TO ADD A NEW LANGUAGE LATER:
+     * 1. Copy the `en: { ... }` block below and paste it with your new ISO code (e.g., `de: { ... }`).
+     * 2. Translate all string values inside that object.
+     * 3. Add `<option value="de">Deutsch (DE)</option>` inside `<select id="langSelect">` in the HTML above.
+     */
+    const TRANSLATIONS = {
+      en: {
+        appTitle: "CzechRad Simple Viewer",
+        appSubtitle: "Portable radiation log visualizer (OSM / OpenTopoMap)",
+        languageLabel: "Language",
+        aboutBtn: "About",
+        wikiLinkText: "CzechRad Wiki (SÚRO)",
+        aboutModalTitle: "About CzechRad Simple Viewer",
+        aboutModalDesc: "CzechRad Simple Viewer is a lightweight, zero-install portable web application designed for quick local inspection of radiation measurement logs (*.LOG) recorded by CzechRad and Safecast bGeigie devices on Windows and Linux.",
+        aboutFormatsTitle: "Supported Formats & Conversion:",
+        aboutColorScaleInfo: "Color scale matches the official RMN Loader / CzechRad QGIS style.",
+        aboutAuthorLabel: "Project & Documentation:",
+        aboutAuthorText: "Jan Helebrant & Gemini AI & National Radiation Protection Institute (SÚRO, v.v.i.).",
+        openWikiBtn: "Open CzechRad Wiki (suro.cz)",
+        closeBtn: "Close",
+        noFileLoaded: "No file loaded",
+        filesLoadedCount: "{n} file(s) loaded",
+        emptyTitle: "No measurement data loaded",
+        emptyDesc: "Load one or more CzechRad or Safecast (*.LOG) files using the panel on the right, or test immediately with built-in sample data.",
+        selectFileBtn: "Select *.LOG file(s)",
+        loadSampleBtn: "Load sample data",
+        legendTitle: "Dose rate (μSv/h)",
+        noDataLabel: "No data",
+        chartTitle: "Dose rate time series (μSv/h)",
+        chartHint: "Hover to highlight on map • Click point to zoom",
+        loadSectionTitle: "Load Data",
+        dropTitle: "Drop *.LOG file(s) here or click to browse",
+        dropSubtitle: "Supports CzechRad ($CZRA1) & Safecast ($BNRDD)",
+        statsTitle: "Measurement Summary",
+        statMin: "Min",
+        statAvg: "Average",
+        statMax: "Max",
+        statPoints: "Points displayed:",
+        statAltitude: "Altitude range:",
+        statStart: "Start (UTC):",
+        statEnd: "End (UTC):",
+        displayTitle: "Map & Filter Options",
+        validGpsOnly: "Valid GPS fix only ('A')",
+        validGpsHint: "Uncheck to include 'V' (void) points",
+        pointSizeLabel: "Point circle radius",
+        fitBoundsBtn: "Fit to data",
+        exportCsvBtn: "Export CSV",
+        clearBtn: "Clear loaded data",
+        portableTitle: "Portable Local App",
+        portableDesc: "Save this single HTML file anywhere on Windows or Linux and open it directly in your browser. All log parsing runs locally on your machine.",
+        // Dynamic tooltips & statuses
+        doseRateLabel: "Dose rate",
+        timestampLabel: "UTC Timestamp",
+        altitudeLabel: "Altitude",
+        pulsesLabel: "Pulses (5s)",
+        gpsStatusLabel: "GPS fix",
+        statusLoaded: "Loaded {count} valid points from {files} file(s).",
+        statusNoValidPoints: "No valid coordinate records found in the selected file(s).",
+        statusSampleLoaded: "Loaded built-in CzechRad & Safecast sample track ({count} points).",
+        statusCleared: "Data cleared."
+      },
+      cs: {
+        appTitle: "CzechRad Simple Viewer",
+        appSubtitle: "Přenosný prohlížeč radiačních dat (OSM / OpenTopoMap)",
+        languageLabel: "Jazyk",
+        aboutBtn: "O aplikaci",
+        wikiLinkText: "CzechRad Wiki (SÚRO)",
+        aboutModalTitle: "O aplikaci CzechRad Simple Viewer",
+        aboutModalDesc: "CzechRad Simple Viewer je lehká přenosná webová aplikace bez nutnosti instalace, určená pro rychlé lokální prohlížení záznamů radiačních měření (*.LOG) z přístrojů CzechRad a Safecast bGeigie na Windows i Linuxu.",
+        aboutFormatsTitle: "Podporované formáty a přepočet:",
+        aboutColorScaleInfo: "Barevná škála přesně odpovídá oficiálnímu stylu RMN Loader / CzechRad pro QGIS.",
+        aboutAuthorLabel: "Projekt a dokumentace:",
+        aboutAuthorText: "Jan Helebrant & Gemini AI a Státní ústav radiační ochrany (SÚRO, v.v.i.).",
+        openWikiBtn: "Otevřít CzechRad Wiki (suro.cz)",
+        closeBtn: "Zavřít",
+        noFileLoaded: "Není načten žádný soubor",
+        filesLoadedCount: "Načteno souborů: {n}",
+        emptyTitle: "Nejsou načtena žádná data",
+        emptyDesc: "Načtěte jeden nebo více souborů CzechRad či Safecast (*.LOG) v pravém panelu, nebo si aplikaci ihned vyzkoušejte na vzorových datech.",
+        selectFileBtn: "Vybrat *.LOG soubor(y)",
+        loadSampleBtn: "Načíst vzorová data",
+        legendTitle: "Dávkový příkon (μSv/h)",
+        noDataLabel: "Bez dat",
+        chartTitle: "Průběh dávkového příkonu v čase (μSv/h)",
+        chartHint: "Najetím zvýrazníte bod v mapě • Kliknutím přiblížíte",
+        loadSectionTitle: "Načtení dat",
+        dropTitle: "Přetáhněte *.LOG soubor(y) sem nebo klikněte",
+        dropSubtitle: "Podporuje CzechRad ($CZRA1) a Safecast ($BNRDD)",
+        statsTitle: "Souhrn měření",
+        statMin: "Minimum",
+        statAvg: "Průměr",
+        statMax: "Maximum",
+        statPoints: "Zobrazeno bodů:",
+        statAltitude: "Nadmořská výška:",
+        statStart: "Začátek (UTC):",
+        statEnd: "Konec (UTC):",
+        displayTitle: "Možnosti zobrazení a filtr",
+        validGpsOnly: "Pouze platný GPS fix ('A')",
+        validGpsHint: "Odškrtněte pro zobrazení i bodů 'V'",
+        pointSizeLabel: "Velikost bodů v mapě",
+        fitBoundsBtn: "Vycentrovat data",
+        exportCsvBtn: "Exportovat CSV",
+        clearBtn: "Vymazat data",
+        portableTitle: "Přenosná lokální aplikace",
+        portableDesc: "Tento jediný HTML soubor můžete uložit kamkoli na Windows či Linux a otevřít přímo v prohlížeči. Zpracování dat probíhá čistě lokálně.",
+        // Dynamic tooltips & statuses
+        doseRateLabel: "Dávkový příkon",
+        timestampLabel: "Čas (UTC)",
+        altitudeLabel: "Nadmořská výška",
+        pulsesLabel: "Impulzy (5s)",
+        gpsStatusLabel: "GPS fix",
+        statusLoaded: "Načteno {count} bodů ze {files} souboru(ů).",
+        statusNoValidPoints: "Ve vybraných souborech nebyly nalezeny žádné platné souřadnice.",
+        statusSampleLoaded: "Načtena vzorová trasa CzechRad a Safecast ({count} bodů).",
+        statusCleared: "Data byla vymazána."
+      },
+      pl: {
+        appTitle: "CzechRad Simple Viewer",
+        appSubtitle: "Przenośna przeglądarka danych radiacyjnych (OSM / OpenTopoMap)",
+        languageLabel: "Język",
+        aboutBtn: "O programie",
+        wikiLinkText: "CzechRad Wiki (SÚRO)",
+        aboutModalTitle: "O aplikacji CzechRad Simple Viewer",
+        aboutModalDesc: "CzechRad Simple Viewer to lekka, przenośna aplikacja webowa niewymagająca instalacji, przeznaczona do szybkiego lokalnego przeglądania logów pomiarów radiacyjnych (*.LOG) z urządzeń CzechRad i Safecast bGeigie w systemach Windows i Linux.",
+        aboutFormatsTitle: "Obsługiwane formaty i przeliczanie:",
+        aboutColorScaleInfo: "Skala kolorów odpowiada oficjalnemu stylowi RMN Loader / CzechRad dla QGIS.",
+        aboutAuthorLabel: "Projekt i dokumentacja:",
+        aboutAuthorText: "Jan Helebrant & Gemini AI oraz Państwowy Instytut Ochrony Radiologicznej (SÚRO, v.v.i.).",
+        openWikiBtn: "Otwórz CzechRad Wiki (suro.cz)",
+        closeBtn: "Zamknij",
+        noFileLoaded: "Nie wczytano pliku",
+        filesLoadedCount: "Wczytano plików: {n}",
+        emptyTitle: "Brak wczytanych danych pomiarowych",
+        emptyDesc: "Wczytaj jeden lub więcej plików CzechRad lub Safecast (*.LOG) w panelu po prawej stronie lub przetestuj aplikację na przykładowych danych.",
+        selectFileBtn: "Wybierz plik(i) *.LOG",
+        loadSampleBtn: "Wczytaj dane przykładowe",
+        legendTitle: "Moc dawki (μSv/h)",
+        noDataLabel: "Brak danych",
+        chartTitle: "Przebieg mocy dawki w czasie (μSv/h)",
+        chartHint: "Najedź, aby podświetlić na mapie • Kliknij, aby przybliżyć",
+        loadSectionTitle: "Wczytywanie danych",
+        dropTitle: "Upuść plik(i) *.LOG tutaj lub kliknij",
+        dropSubtitle: "Obsługuje CzechRad ($CZRA1) i Safecast ($BNRDD)",
+        statsTitle: "Podsumowanie pomiarów",
+        statMin: "Minimum",
+        statAvg: "Średnia",
+        statMax: "Maksimum",
+        statPoints: "Wyświetlone punkty:",
+        statAltitude: "Wysokość n.p.m.:",
+        statStart: "Początek (UTC):",
+        statEnd: "Koniec (UTC):",
+        displayTitle: "Opcje mapy i filtry",
+        validGpsOnly: "Tylko ważny fix GPS ('A')",
+        validGpsHint: "Odznacz, aby uwzględnić punkty 'V'",
+        pointSizeLabel: "Promień punktów na mapie",
+        fitBoundsBtn: "Dopasuj widok",
+        exportCsvBtn: "Eksportuj CSV",
+        clearBtn: "Wyczyść dane",
+        portableTitle: "Przenośna aplikacja lokalna",
+        portableDesc: "Zapisz ten pojedynczy plik HTML w dowolnym miejscu w systemie Windows lub Linux i otwórz w przeglądarce. Wszystkie dane są przetwarzane lokalnie.",
+        // Dynamic tooltips & statuses
+        doseRateLabel: "Moc dawki",
+        timestampLabel: "Czas UTC",
+        altitudeLabel: "Wysokość",
+        pulsesLabel: "Impulsy (5s)",
+        gpsStatusLabel: "Status GPS",
+        statusLoaded: "Wczytano {count} punktów z {files} pliku(ów).",
+        statusNoValidPoints: "Nie znaleziono prawidłowych współrzędnych w wybranych plikach.",
+        statusSampleLoaded: "Wczytano przykładową trasę CzechRad i Safecast ({count} punktów).",
+        statusCleared: "Dane zostały wyczyszczone."
+      },
+      uk: {
+        appTitle: "CzechRad Simple Viewer",
+        appSubtitle: "Портативний переглядач радіаційних даних (OSM / OpenTopoMap)",
+        languageLabel: "Мова",
+        aboutBtn: "Про програму",
+        wikiLinkText: "CzechRad Wiki (SÚRO)",
+        aboutModalTitle: "Про CzechRad Simple Viewer",
+        aboutModalDesc: "CzechRad Simple Viewer — це легкий портативний вебдодаток без потреби встановлення, призначений для швидкого локального перегляду журналів радіаційних вимірювань (*.LOG) із пристроїв CzechRad та Safecast bGeigie у Windows та Linux.",
+        aboutFormatsTitle: "Підтримувані формати та перерахунок:",
+        aboutColorScaleInfo: "Колірна шкала точно відповідає офіційному стилю RMN Loader / CzechRad для QGIS.",
+        aboutAuthorLabel: "Проєкт та документація:",
+        aboutAuthorText: "Jan Helebrant & Gemini AI та Державний інститут радіаційного захисту (SÚRO, v.v.i.).",
+        openWikiBtn: "Відкрити CzechRad Wiki (suro.cz)",
+        closeBtn: "Закрити",
+        noFileLoaded: "Файл не завантажено",
+        filesLoadedCount: "Завантажено файлів: {n}",
+        emptyTitle: "Дані вимірювань не завантажено",
+        emptyDesc: "Завантажте один або кілька файлів CzechRad чи Safecast (*.LOG) за допомогою панелі праворуч або протестуйте програму на вбудованих зразках даних.",
+        selectFileBtn: "Вибрати файл(и) *.LOG",
+        loadSampleBtn: "Завантажити зразок даних",
+        legendTitle: "Потужність дози (μSv/h)",
+        noDataLabel: "Немає даних",
+        chartTitle: "Графік потужності дози в часі (μSv/h)",
+        chartHint: "Наведіть, щоб підсвітити на карті • Натисніть, щоб наблизити",
+        loadSectionTitle: "Завантаження даних",
+        dropTitle: "Перетягніть файл(и) *.LOG сюди або натисніть",
+        dropSubtitle: "Підтримує CzechRad ($CZRA1) та Safecast ($BNRDD)",
+        statsTitle: "Підсумок вимірювань",
+        statMin: "Мінімум",
+        statAvg: "Середнє",
+        statMax: "Максимум",
+        statPoints: "Відображено точок:",
+        statAltitude: "Висота над рівнем моря:",
+        statStart: "Початок (UTC):",
+        statEnd: "Кінець (UTC):",
+        displayTitle: "Параметри карти та фільтри",
+        validGpsOnly: "Лише дійсний GPS-фікс ('A')",
+        validGpsHint: "Зніміть прапорець, щоб включити точки 'V'",
+        pointSizeLabel: "Радіус точок на карті",
+        fitBoundsBtn: "Вписати дані",
+        exportCsvBtn: "Експорт CSV",
+        clearBtn: "Очистити дані",
+        portableTitle: "Портативний локальний додаток",
+        portableDesc: "Збережіть цей єдиний HTML-файл будь-де у Windows або Linux і відкрийте його безпосередньо у браузері. Усі дані обробляються локально.",
+        // Dynamic tooltips & statuses
+        doseRateLabel: "Потужність дози",
+        timestampLabel: "Час UTC",
+        altitudeLabel: "Висота",
+        pulsesLabel: "Імпульси (5с)",
+        gpsStatusLabel: "GPS-фікс",
+        statusLoaded: "Завантажено {count} точок із {files} файлу(ів).",
+        statusNoValidPoints: "У вибраних файлах не знайдено дійсних координат.",
+        statusSampleLoaded: "Завантажено зразковий маршрут CzechRad та Safecast ({count} точок).",
+        statusCleared: "Дані очищено."
+      }
+    };
+
+    const LANG_STORAGE_KEY = "czechrad_viewer_lang";
+    let currentLang = "en";
+
+    function t(key, vars = {}) {
+      const dict = TRANSLATIONS[currentLang] || TRANSLATIONS.en;
+      let str = dict[key] || TRANSLATIONS.en[key] || key;
+      for (const [k, v] of Object.entries(vars)) {
+        str = str.replace(`{${k}}`, v);
+      }
+      return str;
+    }
+
+    function applyLanguage(lang) {
+      if (!TRANSLATIONS[lang]) lang = "en";
+      currentLang = lang;
+      try {
+        localStorage.setItem(LANG_STORAGE_KEY, lang);
+      } catch (e) {
+        // Ignore storage restrictions in private mode
+      }
+      document.documentElement.lang = lang;
+      const selectEl = document.getElementById("langSelect");
+      if (selectEl) selectEl.value = lang;
+
+      // Update all static elements with data-i18n attribute
+      document.querySelectorAll("[data-i18n]").forEach((el) => {
+        const key = el.getAttribute("data-i18n");
+        el.textContent = t(key);
+      });
+
+      // Rebuild legend (updates "No data" label translation)
+      buildLegend();
+
+      // Refresh dynamic UI pieces (file badge, tooltips, chart labels)
+      updateLoadedFilesBadge();
+      if (allPoints.length > 0) {
+        renderAll();
+      } else {
+        updateChartLanguage();
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 2. EXACT RMN LOADER / CZECHRAD COLOR SCALE FOR ADER (μSv/h)
+     * ============================================================================
+     * Exact QGIS rule-based renderer palette from RMN loader:
+     * - NULL / No data: #808080
+     * - 0.000 - 0.080:  rgb(0, 0, 127)    "#00007f"   "< 0.08"
+     * - 0.080 - 0.100:  rgb(0, 85, 191)   "#0055bf"   "0.08 - 0.10"
+     * - 0.100 - 0.150:  rgb(0, 170, 255)  "#00aaff"   "0.10 - 0.15"
+     * - 0.150 - 0.200:  rgb(42, 212, 191) "#2ad4bf"   "0.15 - 0.20"
+     * - 0.200 - 0.250:  rgb(85, 255, 127) "#55ff7f"   "0.20 - 0.25"
+     * - 0.250 - 0.300:  rgb(170, 212, 63) "#aad43f"   "0.25 - 0.30"
+     * - 0.300 - 0.500:  rgb(255, 170, 0)  "#ffaa00"   "0.30 - 0.50"
+     * - 0.500 - 1.000:  rgb(212, 85, 0)   "#d45500"   "0.50 - 1.00"
+     * - 1.000 - 10.00+: rgb(170, 0, 0)    "#aa0000"   "1.00 - 10.00"
+     */
+    const NO_DATA_COLOR = "#808080";
+
+    const RMN_COLOR_SCALE = [
+      { min: 0.000, max: 0.080,    color: "rgb(0, 0, 127)",    label: "< 0.08" },
+      { min: 0.080, max: 0.100,    color: "rgb(0, 85, 191)",   label: "0.08 - 0.10" },
+      { min: 0.100, max: 0.150,    color: "rgb(0, 170, 255)",  label: "0.10 - 0.15" },
+      { min: 0.150, max: 0.200,    color: "rgb(42, 212, 191)", label: "0.15 - 0.20" },
+      { min: 0.200, max: 0.250,    color: "rgb(85, 255, 127)", label: "0.20 - 0.25" },
+      { min: 0.250, max: 0.300,    color: "rgb(170, 212, 63)", label: "0.25 - 0.30" },
+      { min: 0.300, max: 0.500,    color: "rgb(255, 170, 0)",  label: "0.30 - 0.50" },
+      { min: 0.500, max: 1.000,    color: "rgb(212, 85, 0)",   label: "0.50 - 1.00" },
+      { min: 1.000, max: Infinity, color: "rgb(170, 0, 0)",    label: "1.00 - 10.00" }
+    ];
+
+    function getDoseRateColor(uSvh) {
+      if (uSvh === null || uSvh === undefined || isNaN(uSvh)) {
+        return NO_DATA_COLOR;
+      }
+      for (let i = 0; i < RMN_COLOR_SCALE.length; i++) {
+        if (uSvh < RMN_COLOR_SCALE[i].max) {
+          return RMN_COLOR_SCALE[i].color;
+        }
+      }
+      return RMN_COLOR_SCALE[RMN_COLOR_SCALE.length - 1].color;
+    }
+
+    function buildLegend() {
+      const container = document.getElementById("legendItems");
+      if (!container) return;
+
+      const noDataRow = `
+        <div class="flex items-center gap-2">
+          <span class="w-3 h-3 rounded-full shrink-0 border border-black/25" style="background-color: ${NO_DATA_COLOR};"></span>
+          <span>${t("noDataLabel")}</span>
+        </div>
+      `;
+
+      const scaleRows = RMN_COLOR_SCALE.map(
+        (band) => `
+          <div class="flex items-center gap-2">
+            <span class="w-3 h-3 rounded-full shrink-0 border border-black/25" style="background-color: ${band.color};"></span>
+            <span>${band.label}</span>
+          </div>
+        `
+      ).join("");
+
+      container.innerHTML = noDataRow + scaleRows;
+    }
+
+    /**
+     * ============================================================================
+     * 3. LOG FILE PARSER (CzechRad & Safecast *.LOG format)
+     * ============================================================================
+     */
+    const FACTOR_BN = 0.0029940119760479;
+    const FACTOR_CZ = 0.0030441400304414;
+
+    function parseNmeaCoord(raw, hemi) {
+      if (!raw || !/^\d+(\.\d+)?$/.test(raw)) return NaN;
+      const dotIdx = raw.indexOf(".");
+      const intPart = dotIdx !== -1 ? raw.slice(0, dotIdx) : raw;
+      const fracPart = dotIdx !== -1 ? raw.slice(dotIdx) : "";
+
+      // Last 2 integer digits are always minutes (MM); preceding digits are degrees
+      // (handles DDMM.MMMM, DDDMM.MMMM, and extra leading zeros like 010621.8379).
+      const degStr = intPart.length > 2 ? intPart.slice(0, -2) : "0";
+      const minStr = (intPart.length > 2 ? intPart.slice(-2) : intPart) + fracPart;
+
+      const deg = parseFloat(degStr);
+      const min = parseFloat(minStr);
+      if (isNaN(deg) || isNaN(min) || min < 0 || min >= 60) return NaN;
+
+      let decimal = deg + min / 60.0;
+      if (hemi === "S" || hemi === "W") {
+        decimal *= -1;
+      }
+      return decimal;
+    }
+
+    function parseLogContent(text, fileName = "log.LOG") {
+      const lines = text.split(/\r?\n/);
+      const parsed = [];
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line || line.startsWith("#") || !line.startsWith("$")) {
+          continue;
+        }
+
+        // Strip NMEA checksum (*XX) if present at the end
+        const starIdx = line.indexOf("*");
+        const cleanLine = starIdx !== -1 ? line.slice(0, starIdx) : line;
+        const cols = cleanLine.split(",");
+
+        if (cols.length < 12) continue;
+
+        const prefix = cols[0].slice(1).trim(); // e.g., "CZRA1", "CZRDD", or "BNRDD"
+        const deviceId = (cols[1] || "").trim();
+        const timestamp = (cols[2] || "").trim();
+        const cpm = parseInt(cols[3], 10);
+        const pulses5s = parseInt(cols[4], 10);
+        const gpsStatus = (cols[12] || "").trim().toUpperCase();
+
+        // Latitude: 8th column (index 7), N/S in 9th column (index 8)
+        const latRaw = (cols[7] || "").trim();
+        const latHemi = (cols[8] || "").trim().toUpperCase();
+
+        // Longitude: 10th column (index 9), E/W in 11th column (index 10)
+        const lonRaw = (cols[9] || "").trim();
+        const lonHemi = (cols[10] || "").trim().toUpperCase();
+
+        // Altitude: 12th column (index 11)
+        const altitude = parseFloat(cols[11]);
+
+        const latitude = parseNmeaCoord(latRaw, latHemi);
+        const longitude = parseNmeaCoord(lonRaw, lonHemi);
+
+        // Skip invalid 0,0 or NaN coordinates
+        if (
+          isNaN(latitude) ||
+          isNaN(longitude) ||
+          (Math.abs(latitude) < 0.0001 && Math.abs(longitude) < 0.0001) ||
+          latitude < -90 || latitude > 90 ||
+          longitude < -180 || longitude > 180
+        ) {
+          continue;
+        }
+
+        // Calculate ADER_microSvh based on device prefix ('BN' vs 'CZ')
+        let factor = FACTOR_CZ;
+        let deviceType = "CzechRad";
+        if (prefix.toUpperCase().startsWith("BN")) {
+          factor = FACTOR_BN;
+          deviceType = "Safecast";
+        } else if (prefix.toUpperCase().startsWith("CZ")) {
+          factor = FACTOR_CZ;
+          deviceType = "CzechRad";
+        }
+
+        const doseRate = isNaN(cpm) ? null : cpm * factor;
+
+        parsed.push({
+          id: `${fileName}_${i}`,
+          fileName,
+          prefix,
+          deviceType,
+          deviceId,
+          timestamp,
+          epoch: Date.parse(timestamp) || i,
+          cpm: isNaN(cpm) ? null : cpm,
+          pulses5s: isNaN(pulses5s) ? null : pulses5s,
+          gpsStatus,
+          latitude,
+          longitude,
+          altitude: isNaN(altitude) ? null : altitude,
+          doseRate
+        });
+      }
+
+      return parsed;
+    }
+
+    /**
+     * ============================================================================
+     * 4. MAP INITIALIZATION (OSM & OpenTopoMap working locally via file://)
+     * ============================================================================
+     */
+    const osmLayer = L.tileLayer("https://tile.openstreetmap.de/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    });
+
+    const openTopoLayer = L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", {
+      subdomains: ["a", "b", "c"],
+      maxZoom: 17,
+      attribution: 'Map data: &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, <a href="http://viewfinderpanoramas.org">SRTM</a> | Map style: &copy; <a href="https://opentopomap.org">OpenTopoMap</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/">CC-BY-SA</a>)'
+    });
+
+    // Automatic subdomain/mirror fallback if a specific OpenTopoMap subdomain fails
+    let topoFallbackApplied = false;
+    openTopoLayer.on("tileerror", () => {
+      if (!topoFallbackApplied) {
+        topoFallbackApplied = true;
+        openTopoLayer.setUrl("https://a.tile.opentopomap.org/{z}/{x}/{y}.png");
+      }
+    });
+
+    const map = L.map("map", {
+      center: [49.8175, 15.4730], // Centered on Czechia by default
+      zoom: 7,
+      layers: [osmLayer],
+      zoomControl: true
+    });
+
+    L.control.layers(
+      {
+        "OpenStreetMap": osmLayer,
+        "OpenTopoMap": openTopoLayer
+      },
+      null,
+      { position: "topright" }
+    ).addTo(map);
+
+    L.control.scale({ imperial: false, position: "bottomright" }).addTo(map);
+
+    const pointsLayerGroup = L.layerGroup().addTo(map);
+    const highlightLayerGroup = L.layerGroup().addTo(map);
+
+    /**
+     * ============================================================================
+     * 5. CHART.JS TIME-SERIES INITIALIZATION
+     * ============================================================================
+     */
+    let doseChart = null;
+
+    function initChart() {
+      const ctx = document.getElementById("doseChart").getContext("2d");
+      Chart.defaults.font.family = "Arial, Helvetica, sans-serif";
+
+      doseChart = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels: [],
+          datasets: [
+            {
+              label: t("doseRateLabel") + " (μSv/h)",
+              data: [],
+              borderColor: "#2563eb",
+              backgroundColor: "rgba(37, 99, 235, 0.08)",
+              borderWidth: 1.75,
+              fill: true,
+              tension: 0.15,
+              pointRadius: 3,
+              pointHoverRadius: 6,
+              pointBackgroundColor: [],
+              pointBorderColor: "rgba(0,0,0,0.3)",
+              pointBorderWidth: 0.75
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          interaction: {
+            mode: "index",
+            intersect: false
+          },
+          plugins: {
+            legend: {
+              display: false
+            },
+            tooltip: {
+              backgroundColor: "rgba(15, 23, 42, 0.95)",
+              titleFont: { family: "Arial, Helvetica, sans-serif", size: 11, weight: "bold" },
+              bodyFont: { family: "Arial, Helvetica, sans-serif", size: 12 },
+              padding: 10,
+              cornerRadius: 8,
+              callbacks: {
+                title: (items) => {
+                  if (!items.length) return "";
+                  const idx = items[0].dataIndex;
+                  const pt = filteredPoints[idx];
+                  return pt ? pt.timestamp : "";
+                },
+                label: (item) => {
+                  if (item.raw === null || item.raw === undefined) {
+                    return ` ${t("doseRateLabel")}: ${t("noDataLabel")}`;
+                  }
+                  const val = Number(item.raw).toFixed(3);
+                  return ` ${t("doseRateLabel")}: ${val} μSv/h`;
+                },
+                afterLabel: (item) => {
+                  const pt = filteredPoints[item.dataIndex];
+                  if (!pt) return "";
+                  const altStr = pt.altitude !== null ? ` | ${t("altitudeLabel")}: ${pt.altitude.toFixed(1)} m` : "";
+                  const pulsesStr = pt.pulses5s !== null ? pt.pulses5s : "—";
+                  return ` ${t("pulsesLabel")}: ${pulsesStr}${altStr}`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              ticks: {
+                maxTicksLimit: 8,
+                font: { family: "Arial, Helvetica, sans-serif", size: 10 },
+                color: "#64748b",
+                callback: function (val) {
+                  const label = this.getLabelForValue(val);
+                  if (!label) return "";
+                  return label.includes("T") ? label.split("T")[1].replace("Z", "") : label;
+                }
+              },
+              grid: {
+                display: false
+              }
+            },
+            y: {
+              beginAtZero: true,
+              ticks: {
+                font: { family: "Arial, Helvetica, sans-serif", size: 10 },
+                color: "#64748b",
+                callback: (v) => Number(v).toFixed(2)
+              },
+              grid: {
+                color: "#f1f5f9"
+              }
+            }
+          },
+          onHover: (event, elements) => {
+            if (elements && elements.length > 0) {
+              const idx = elements[0].index;
+              highlightPointOnMap(filteredPoints[idx]);
+            } else {
+              highlightLayerGroup.clearLayers();
+            }
+          },
+          onClick: (event, elements) => {
+            if (elements && elements.length > 0) {
+              const idx = elements[0].index;
+              const pt = filteredPoints[idx];
+              if (pt) {
+                map.setView([pt.latitude, pt.longitude], Math.max(map.getZoom(), 15), { animate: true });
+                highlightPointOnMap(pt, true);
+              }
+            }
+          }
+        }
+      });
+    }
+
+    function updateChartLanguage() {
+      if (!doseChart) return;
+      doseChart.data.datasets[0].label = t("doseRateLabel") + " (μSv/h)";
+      doseChart.update("none");
+    }
+
+    /**
+     * ============================================================================
+     * 6. APPLICATION STATE & RENDERING PIPELINE
+     * ============================================================================
+     */
+    let allPoints = [];
+    let filteredPoints = [];
+    let loadedFileNames = [];
+    let markerById = new Map();
+
+    function highlightPointOnMap(pt, openTooltip = false) {
+      highlightLayerGroup.clearLayers();
+      if (!pt) return;
+
+      const ring = L.circleMarker([pt.latitude, pt.longitude], {
+        radius: Number(document.getElementById("radiusSlider").value) + 5,
+        color: "#0f172a",
+        weight: 2.5,
+        fillColor: getDoseRateColor(pt.doseRate),
+        fillOpacity: 1
+      }).addTo(highlightLayerGroup);
+
+      if (openTooltip) {
+        ring.bindTooltip(buildPointTooltipHtml(pt), {
+          direction: "top",
+          offset: [0, -8],
+          className: "czechrad-tooltip",
+          permanent: false
+        }).openTooltip();
+      }
+    }
+
+    function buildPointTooltipHtml(pt) {
+      const color = getDoseRateColor(pt.doseRate);
+      const doseText = pt.doseRate !== null ? `${pt.doseRate.toFixed(3)} μSv/h` : t("noDataLabel");
+      const pulsesText = pt.pulses5s !== null ? pt.pulses5s : "—";
+      const altLine = pt.altitude !== null
+        ? `<div class="text-slate-300 text-[11px] mt-0.5">${t("altitudeLabel")}: <span class="font-mono-num">${pt.altitude.toFixed(1)} m</span> • ${t("pulsesLabel")}: <span class="font-mono-num">${pulsesText}</span></div>`
+        : `<div class="text-slate-300 text-[11px] mt-0.5">${t("pulsesLabel")}: <span class="font-mono-num">${pulsesText}</span></div>`;
+
+      return `
+        <div class="min-w-[180px]">
+          <div class="flex items-center gap-1.5 font-bold text-white">
+            <span class="inline-block w-2.5 h-2.5 rounded-full border border-white/50" style="background:${color};"></span>
+            <span>${t("doseRateLabel")}: <span class="font-mono-num text-amber-300">${doseText}</span></span>
+          </div>
+          <div class="text-slate-200 text-[11px] mt-1 font-mono-num">
+            ${t("timestampLabel")}: ${pt.timestamp}
+          </div>
+          ${altLine}
+        </div>
+      `;
+    }
+
+    function renderAll(autoFit = false) {
+      const validOnly = document.getElementById("validGpsCheckbox").checked;
+      const radius = Number(document.getElementById("radiusSlider").value);
+
+      filteredPoints = validOnly
+        ? allPoints.filter((p) => p.gpsStatus === "A")
+        : [...allPoints];
+
+      // Sort chronologically by timestamp epoch
+      filteredPoints.sort((a, b) => a.epoch - b.epoch);
+
+      // Toggle empty overlay
+      const emptyOverlay = document.getElementById("emptyMapOverlay");
+      if (allPoints.length === 0) {
+        emptyOverlay.classList.remove("hidden");
+      } else {
+        emptyOverlay.classList.add("hidden");
+      }
+
+      // 1. Render Map Markers
+      pointsLayerGroup.clearLayers();
+      highlightLayerGroup.clearLayers();
+      markerById.clear();
+
+      const bounds = [];
+      for (let i = 0; i < filteredPoints.length; i++) {
+        const pt = filteredPoints[i];
+        const color = getDoseRateColor(pt.doseRate);
+
+        const marker = L.circleMarker([pt.latitude, pt.longitude], {
+          radius: radius,
+          fillColor: color,
+          color: "rgba(15, 23, 42, 0.55)",
+          weight: 1,
+          opacity: 0.9,
+          fillOpacity: 0.9
+        });
+
+        marker.bindTooltip(() => buildPointTooltipHtml(pt), {
+          direction: "top",
+          offset: [0, -Math.max(4, radius)],
+          className: "czechrad-tooltip",
+          sticky: false
+        });
+
+        marker.addTo(pointsLayerGroup);
+        markerById.set(pt.id, marker);
+        bounds.push([pt.latitude, pt.longitude]);
+      }
+
+      if (autoFit && bounds.length > 0) {
+        map.fitBounds(bounds, { padding: [36, 36], maxZoom: 16 });
+      }
+
+      // 2. Render Time-Series Chart
+      if (doseChart) {
+        doseChart.data.labels = filteredPoints.map((p) => p.timestamp);
+        doseChart.data.datasets[0].label = t("doseRateLabel") + " (μSv/h)";
+        doseChart.data.datasets[0].data = filteredPoints.map((p) => p.doseRate);
+        doseChart.data.datasets[0].pointBackgroundColor = filteredPoints.map((p) =>
+          getDoseRateColor(p.doseRate)
+        );
+        doseChart.data.datasets[0].pointRadius = filteredPoints.length > 300 ? 1.5 : 3;
+        doseChart.update("none");
+      }
+
+      document.getElementById("chartPointCount").textContent =
+        filteredPoints.length > 0 ? `(${filteredPoints.length})` : "";
+
+      // 3. Update Summary Statistics
+      updateSummaryStats();
+    }
+
+    function updateSummaryStats() {
+      const count = filteredPoints.length;
+      document.getElementById("statPoints").textContent = `${count} / ${allPoints.length}`;
+
+      if (count === 0) {
+        document.getElementById("statMin").textContent = "—";
+        document.getElementById("statAvg").textContent = "—";
+        document.getElementById("statMax").textContent = "—";
+        document.getElementById("statAltitude").textContent = "—";
+        document.getElementById("statStart").textContent = "—";
+        document.getElementById("statEnd").textContent = "—";
+        document.getElementById("deviceBadge").textContent = "—";
+        return;
+      }
+
+      let minDose = Infinity;
+      let maxDose = -Infinity;
+      let sumDose = 0;
+      let validDoseCount = 0;
+      let minAlt = Infinity;
+      let maxAlt = -Infinity;
+      let hasAlt = false;
+      const devices = new Set();
+
+      for (const p of filteredPoints) {
+        if (p.doseRate !== null && !isNaN(p.doseRate)) {
+          if (p.doseRate < minDose) minDose = p.doseRate;
+          if (p.doseRate > maxDose) maxDose = p.doseRate;
+          sumDose += p.doseRate;
+          validDoseCount++;
+        }
+        if (p.altitude !== null) {
+          hasAlt = true;
+          if (p.altitude < minAlt) minAlt = p.altitude;
+          if (p.altitude > maxAlt) maxAlt = p.altitude;
+        }
+        devices.add(`${p.deviceType} (${p.prefix})`);
+      }
+
+      if (validDoseCount > 0) {
+        const avgDose = sumDose / validDoseCount;
+        document.getElementById("statMin").textContent = minDose.toFixed(3);
+        document.getElementById("statAvg").textContent = avgDose.toFixed(3);
+        document.getElementById("statMax").textContent = maxDose.toFixed(3);
+      } else {
+        document.getElementById("statMin").textContent = "—";
+        document.getElementById("statAvg").textContent = "—";
+        document.getElementById("statMax").textContent = "—";
+      }
+
+      document.getElementById("statAltitude").textContent = hasAlt
+        ? `${minAlt.toFixed(0)} – ${maxAlt.toFixed(0)} m`
+        : "—";
+      document.getElementById("statStart").textContent = filteredPoints[0].timestamp;
+      document.getElementById("statEnd").textContent = filteredPoints[count - 1].timestamp;
+      document.getElementById("deviceBadge").textContent = Array.from(devices).join(", ");
+    }
+
+    function updateLoadedFilesBadge() {
+      const badge = document.getElementById("loadedFilesBadge");
+      const textEl = document.getElementById("loadedFilesText");
+      if (loadedFileNames.length === 0) {
+        badge.classList.add("hidden");
+        textEl.textContent = t("noFileLoaded");
+      } else {
+        badge.classList.remove("hidden");
+        textEl.textContent =
+          loadedFileNames.length === 1
+            ? loadedFileNames[0]
+            : t("filesLoadedCount", { n: loadedFileNames.length });
+      }
+    }
+
+    function showStatus(msg, type = "info") {
+      const el = document.getElementById("statusMessage");
+      el.textContent = msg;
+      el.classList.remove(
+        "hidden",
+        "bg-emerald-50", "text-emerald-800", "border-emerald-200",
+        "bg-amber-50", "text-amber-800", "border-amber-200",
+        "bg-slate-100", "text-slate-700", "border-slate-200"
+      );
+
+      if (type === "success") {
+        el.classList.add("bg-emerald-50", "text-emerald-800", "border-emerald-200");
+      } else if (type === "warn") {
+        el.classList.add("bg-amber-50", "text-amber-800", "border-amber-200");
+      } else {
+        el.classList.add("bg-slate-100", "text-slate-700", "border-slate-200");
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 7. FILE HANDLING, SAMPLE DATA & CSV EXPORT
+     * ============================================================================
+     */
+    async function handleFiles(fileList) {
+      if (!fileList || fileList.length === 0) return;
+
+      let newlyParsed = [];
+      const names = [];
+
+      for (const file of fileList) {
+        const text = await file.text();
+        const pts = parseLogContent(text, file.name);
+        newlyParsed = newlyParsed.concat(pts);
+        names.push(file.name);
+      }
+
+      if (newlyParsed.length === 0) {
+        showStatus(t("statusNoValidPoints"), "warn");
+        return;
+      }
+
+      allPoints = newlyParsed;
+      loadedFileNames = names;
+      updateLoadedFilesBadge();
+      renderAll(true);
+      showStatus(
+        t("statusLoaded", { count: newlyParsed.length, files: names.length }),
+        "success"
+      );
+    }
+
+    // Sample log showcasing the RMN color classes across CzechRad & Safecast entries
+    const SAMPLE_LOG_DATA = `# NEW LOG
+# format=2.0.0CzechRad
+# deadtime=on
+$CZRA1,0371,2025-03-25T14:23:31Z,37,20,32,A,5003.6792,N,01427.0795,E,226.59,A,8,793*33
+$CZRA1,0371,2025-03-25T14:23:36Z,40,28,36,A,5003.6887,N,01427.0986,E,227.15,A,8,790*3b
+$CZRA1,0371,2025-03-25T14:23:41Z,38,38,39,A,5003.7010,N,01427.1210,E,228.40,A,9,791*31
+$CZRA1,0371,2025-03-25T14:23:46Z,45,55,44,A,5003.7155,N,01427.1490,E,230.10,A,9,792*32
+$CZRA1,0371,2025-03-25T14:23:51Z,58,72,50,A,5003.7320,N,01427.1815,E,232.80,A,9,794*33
+$CZRA1,0371,2025-03-25T14:23:56Z,79,90,58,A,5003.7510,N,01427.2140,E,235.20,A,9,795*34
+$CZRA1,0371,2025-03-25T14:24:01Z,115,125,70,A,5003.7705,N,01427.2480,E,238.00,A,9,796*35
+$CZRA1,0371,2025-03-25T14:24:06Z,162,210,86,A,5003.7912,N,01427.2830,E,241.50,A,9,797*36
+$CZRA1,0371,2025-03-25T14:24:11Z,245,380,110,A,5003.8120,N,01427.3190,E,244.10,A,8,798*37
+$CZRA1,0371,2025-03-25T14:24:16Z,188,240,128,A,5003.8340,N,01427.3520,E,246.80,A,8,799*38
+$CZRA1,0371,2025-03-25T14:24:21Z,96,115,137,A,5003.8550,N,01427.3860,E,248.20,A,8,800*39
+$CZRA1,0371,2025-03-25T14:24:26Z,62,75,143,A,5003.8765,N,01427.4195,E,249.90,A,9,801*3a
+$CZRA1,0371,2025-03-25T14:24:31Z,44,45,147,A,5003.8980,N,01427.4510,E,251.00,A,9,802*3b
+$BNRDD,2400,2025-03-25T14:24:36Z,39,30,5823,A,5003.9195,N,01427.4840,E,252.40,A,9,120*74
+$BNRDD,2400,2025-03-25T14:24:41Z,36,24,5826,A,5003.9410,N,01427.5160,E,253.10,A,9,120*7B
+$BNRDD,2400,2025-03-25T14:24:46Z,41,22,5830,A,5003.9625,N,01427.5490,E,254.00,A,9,120*7C`;
+
+    function loadSampleData() {
+      const pts = parseLogContent(SAMPLE_LOG_DATA, "sample_czechrad_prague.LOG");
+      allPoints = pts;
+      loadedFileNames = ["sample_czechrad_prague.LOG"];
+      updateLoadedFilesBadge();
+      renderAll(true);
+      showStatus(t("statusSampleLoaded", { count: pts.length }), "success");
+    }
+
+    function exportFilteredCsv() {
+      if (filteredPoints.length === 0) return;
+
+      const header = [
+        "utc_timestamp",
+        "device_type",
+        "device_id",
+        "latitude",
+        "longitude",
+        "altitude_m",
+        "pulses_5s",
+        "dose_rate_uSvh",
+        "gps_status",
+        "source_file"
+      ].join(",");
+
+      const rows = filteredPoints.map((p) =>
+        [
+          p.timestamp,
+          p.deviceType,
+          p.deviceId,
+          p.latitude.toFixed(6),
+          p.longitude.toFixed(6),
+          p.altitude !== null ? p.altitude.toFixed(2) : "",
+          p.pulses5s !== null ? p.pulses5s : "",
+          p.doseRate !== null ? p.doseRate.toFixed(6) : "",
+          p.gpsStatus,
+          `"${p.fileName.replace(/"/g, '""')}"`
+        ].join(",")
+      );
+
+      const csvContent = [header, ...rows].join("\n");
+      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "czechrad_exported_data.csv";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    /**
+     * ============================================================================
+     * 8. EVENT LISTENERS, MODAL CONTROLS & BOOTSTRAP
+     * ============================================================================
+     */
+    window.addEventListener("DOMContentLoaded", () => {
+      buildLegend();
+      initChart();
+
+      // Restore saved language or default to 'en'
+      let savedLang = "en";
+      try {
+        savedLang = localStorage.getItem(LANG_STORAGE_KEY) || "en";
+      } catch (e) {}
+      applyLanguage(savedLang);
+
+      // Language selector change
+      document.getElementById("langSelect").addEventListener("change", (e) => {
+        applyLanguage(e.target.value);
+      });
+
+      // About Modal open/close controls
+      const aboutModal = document.getElementById("aboutModal");
+      const openModal = () => aboutModal.classList.remove("hidden");
+      const closeModal = () => aboutModal.classList.add("hidden");
+
+      document.getElementById("openAboutBtn").addEventListener("click", openModal);
+      document.getElementById("sidebarAboutLink").addEventListener("click", openModal);
+      document.getElementById("closeAboutBtn").addEventListener("click", closeModal);
+      document.getElementById("closeAboutFooterBtn").addEventListener("click", closeModal);
+
+      aboutModal.addEventListener("click", (e) => {
+        if (e.target === aboutModal) closeModal();
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && !aboutModal.classList.contains("hidden")) {
+          closeModal();
+        }
+      });
+
+      // File input & Dropzone
+      const fileInput = document.getElementById("fileInput");
+      const dropZone = document.getElementById("dropZone");
+
+      dropZone.addEventListener("click", () => fileInput.click());
+      document.getElementById("overlayBrowseBtn").addEventListener("click", () => fileInput.click());
+
+      fileInput.addEventListener("change", (e) => {
+        handleFiles(e.target.files);
+        fileInput.value = "";
+      });
+
+      ["dragenter", "dragover"].forEach((evtName) => {
+        dropZone.addEventListener(evtName, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          dropZone.classList.add("dropzone-active");
+        });
+      });
+
+      ["dragleave", "drop"].forEach((evtName) => {
+        dropZone.addEventListener(evtName, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          dropZone.classList.remove("dropzone-active");
+        });
+      });
+
+      dropZone.addEventListener("drop", (e) => {
+        if (e.dataTransfer && e.dataTransfer.files) {
+          handleFiles(e.dataTransfer.files);
+        }
+      });
+
+      // Sample data buttons
+      document.getElementById("loadSampleBtn").addEventListener("click", loadSampleData);
+      document.getElementById("overlaySampleBtn").addEventListener("click", loadSampleData);
+
+      // Filters & Point Size
+      document.getElementById("validGpsCheckbox").addEventListener("change", () => renderAll(false));
+
+      const radiusSlider = document.getElementById("radiusSlider");
+      const radiusValue = document.getElementById("radiusValue");
+      radiusSlider.addEventListener("input", (e) => {
+        radiusValue.textContent = `${e.target.value} px`;
+        renderAll(false);
+      });
+
+      // Fit Bounds, Export CSV & Clear
+      document.getElementById("fitBoundsBtn").addEventListener("click", () => {
+        if (filteredPoints.length > 0) {
+          const bounds = filteredPoints.map((p) => [p.latitude, p.longitude]);
+          map.fitBounds(bounds, { padding: [36, 36], maxZoom: 16 });
+        }
+      });
+
+      document.getElementById("exportCsvBtn").addEventListener("click", exportFilteredCsv);
+
+      document.getElementById("clearDataBtn").addEventListener("click", () => {
+        allPoints = [];
+        filteredPoints = [];
+        loadedFileNames = [];
+        updateLoadedFilesBadge();
+        renderAll(false);
+        showStatus(t("statusCleared"), "info");
+      });
+
+      // Ensure Leaflet recalculates size properly on flex layout transitions
+      setTimeout(() => map.invalidateSize(), 150);
+    });
+  </script>
+</body>
+</html>
