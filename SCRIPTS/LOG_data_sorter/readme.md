@@ -2,6 +2,8 @@
 
 An interactive Bash script for GNU/Linux (tested on Kubuntu LTS) that sorts **CzechRad** (`$CZ...`) and **Safecast bGeigie Nano** (`$BN...`) `*.LOG` / `*.log` files into monthly per-device folders, attaches info files, packages each folder into a ZIP archive, and logs all activity.
 
+[czechrad_sorter.zip (151 KB)](https://github.com/juhele/CzechRad/blob/main/SCRIPTS/LOG_data_sorter/czechrad_sorter.zip)
+
 ## Features
 
 - **Recursive scanning** of `input/` for `*.LOG` and `*.log` files (case-insensitive, safe for spaces in paths and CRLF line endings; non-LOG files are ignored).
