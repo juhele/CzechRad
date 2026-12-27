@@ -2,6 +2,8 @@
 
 Batch reverse-geocoding tool that extracts the list of unique municipalities visited along **CzechRad** / **bGeigie** (`$CZRDD`, `$BNRDD`, `$BMRDD`) GPS/radiation `.LOG` tracks using OpenStreetMap [Nominatim](https://nominatim.org/).
 
+*This Python script was created primarily for first responders (paramedics, firefighters, police) who do not have time to record the towns they have driven through.*
+
 Uses Python 3 standard library only — no external dependencies required.
 
 ## Features
