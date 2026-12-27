@@ -10,6 +10,8 @@ Batch reverse-geocoding tool that extracts the list of unique municipalities vis
 
 Uses Python 3 standard library only — no external dependencies required.
 
+**Download:** [CzechRad-Geolocator_script.zip (9.83 kB)](https://github.com/juhele/CzechRad/blob/main/SCRIPTS/CzechRad-Geolocator/CzechRad-Geolocator_script.zip)
+
 ## Features
 
 - **Worldwide NMEA support**: Parses valid GPS fixes (`A`) from `.LOG` / `.log` files across all hemispheres and filters out invalid/zero coordinates.
