@@ -4,6 +4,10 @@ Batch reverse-geocoding tool that extracts the list of unique municipalities vis
 
 *This Python script was created primarily for first responders (paramedics, firefighters, police) who do not have time to record the towns they have driven through.*
 
+<img src="CzechRad-Geolocator_001.png" alt="CzechRad-Geolocator in terminal window">
+
+<img src="CzechRad-Geolocator_002.png" alt="CzechRad-Geolocator generated CSV file">
+
 Uses Python 3 standard library only — no external dependencies required.
 
 ## Features
